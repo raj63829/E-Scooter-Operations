@@ -1,0 +1,172 @@
+{% extends 'base.html' %}
+
+{% block content %}
+    <!-- ========== DASHBOARD CONTENT ========== -->
+    <div class="max-w-7xl mx-auto px-6 py-8">
+        {% if best_model %}
+        <div class="bg-gradient-to-r from-slate-900 to-slate-800 rounded-2xl p-6 mb-8 text-white">
+            <h2 class="text-2xl font-bold mb-2">Active Prediction Model</h2>
+            <p class="text-slate-300 mb-4">{{ best_model.name }}</p>
+            <div class="flex items-center space-x-6">
+                <div>
+                    <p class="text-sm text-slate-400">Accuracy</p>
+                    <p class="text-2xl font-bold">
+                        {% if best_model.metrics.accuracy %}{{ best_model.metrics.accuracy|floatformat:1 }}%{% else %}N/A{% endif %}
+                    </p>
+                </div>
+                <div>
+                    <p class="text-sm text-slate-400">F1 Score</p>
+                    <p class="text-2xl font-bold">
+                        {% if best_model.metrics.f1 %}{{ best_model.metrics.f1|floatformat:1 }}%{% else %}N/A{% endif %}
+                    </p>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- ====== DEMAND FORECAST ====== -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            <div class="col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <h3 class="text-xl font-bold text-slate-900 mb-6">Demand Forecast</h3>
+                <div class="mb-6 p-4 bg-gradient-to-r from-emerald-50 to-emerald-100 rounded-lg border border-emerald-200">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-emerald-700 mb-1">Current Demand Level</p>
+                            <p id="currentDemand" class="text-3xl font-bold text-emerald-900">88%</p>
+                        </div>
+                        <svg class="w-12 h-12 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Dynamic Demand Container -->
+                <div id="demandContainer" class="space-y-3">
+                    {% for item in demand_data %}
+                    <div class="flex items-center space-x-4">
+                        <span class="text-sm font-medium text-slate-700 w-16">{{ item.hour }}</span>
+                        <div class="flex-1 bg-slate-200 rounded-full h-2">
+                            <div class="bg-emerald-500 h-2 rounded-full" style="width: {{ item.demand }}%"></div>
+                        </div>
+                        <span class="text-sm font-bold text-slate-900 w-12">{{ item.demand }}%</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- ====== ZONE ACTIVITY ====== -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <h3 class="text-xl font-bold text-slate-900 mb-6">Zone Activity</h3>
+                <div id="zoneContainer" class="space-y-4">
+                    <div class="p-4 bg-slate-50 rounded-lg">
+                        <h4 class="font-semibold text-slate-900 mb-2">Downtown</h4>
+                        <div class="flex items-center justify-between">
+                            <span class="px-2 py-1 text-xs font-medium rounded bg-red-100 text-red-700">High Demand</span>
+                            <span class="text-sm text-slate-600">45 scooters</span>
+                        </div>
+                    </div>
+                    <div class="p-4 bg-slate-50 rounded-lg">
+                        <h4 class="font-semibold text-slate-900 mb-2">University District</h4>
+                        <div class="flex items-center justify-between">
+                            <span class="px-2 py-1 text-xs font-medium rounded bg-red-100 text-red-700">High Demand</span>
+                            <span class="text-sm text-slate-600">38 scooters</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ====== SMART RECOMMENDATIONS ====== -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+            <h3 class="text-xl font-bold text-slate-900 mb-6">Smart Recommendations</h3>
+            <div id="recommendations" class="space-y-4">
+                <div class="p-4 rounded-lg border-l-4 bg-red-50 border-red-500">
+                    <div class="flex items-center space-x-2 mb-2">
+                        <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                        </svg>
+                        <h4 class="font-semibold text-slate-900">Downtown</h4>
+                        <span class="px-2 py-1 text-xs font-medium rounded bg-red-100 text-red-700">HIGH</span>
+                    </div>
+                    <p class="text-sm font-medium text-slate-900 mb-1">Add 10 more scooters</p>
+                    <p class="text-sm text-slate-600">High demand predicted for next 2 hours</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========== JAVASCRIPT FOR REAL-TIME UPDATES ========== -->
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    async function fetchLiveData() {
+        try {
+            const response = await fetch("{% url 'live_data_api' %}");
+            const data = await response.json();
+
+            // === Update Demand Bars ===
+            const demandContainer = document.querySelector('#demandContainer');
+            demandContainer.innerHTML = '';
+            data.demand_data.forEach(item => {
+                demandContainer.innerHTML += `
+                    <div class="flex items-center space-x-4">
+                        <span class="text-sm font-medium text-slate-700 w-16">${item.hour}</span>
+                        <div class="flex-1 bg-slate-200 rounded-full h-2">
+                            <div class="bg-emerald-500 h-2 rounded-full" style="width: ${item.demand}%"></div>
+                        </div>
+                        <span class="text-sm font-bold text-slate-900 w-12">${item.demand}%</span>
+                    </div>
+                `;
+            });
+
+            // Update Current Demand
+            document.querySelector('#currentDemand').textContent = `${data.current_demand}%`;
+
+            // === Update Zone Activity ===
+            const zoneContainer = document.querySelector('#zoneContainer');
+            zoneContainer.innerHTML = '';
+            data.zones.forEach(zone => {
+                const color = zone.demand === 'High' ? 'red' : (zone.demand === 'Medium' ? 'amber' : 'blue');
+                zoneContainer.innerHTML += `
+                    <div class="p-4 bg-slate-50 rounded-lg">
+                        <h4 class="font-semibold text-slate-900 mb-2">${zone.name}</h4>
+                        <div class="flex items-center justify-between">
+                            <span class="px-2 py-1 text-xs font-medium rounded bg-${color}-100 text-${color}-700">${zone.demand} Demand</span>
+                            <span class="text-sm text-slate-600">${zone.scooters} scooters</span>
+                        </div>
+                    </div>
+                `;
+            });
+
+            // === Update Recommendations ===
+            const recContainer = document.querySelector('#recommendations');
+            recContainer.innerHTML = '';
+            data.recommendations.forEach(r => {
+                recContainer.innerHTML += `
+                    <div class="p-4 rounded-lg border-l-4 bg-red-50 border-red-500">
+                        <div class="flex items-center space-x-2 mb-2">
+                            <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            </svg>
+                            <h4 class="font-semibold text-slate-900">${r.zone}</h4>
+                            <span class="px-2 py-1 text-xs font-medium rounded bg-red-100 text-red-700">HIGH</span>
+                        </div>
+                        <p class="text-sm font-medium text-slate-900 mb-1">Add ${r.scooters} more scooters</p>
+                        <p class="text-sm text-slate-600">High demand predicted for next ${r.hours} hours</p>
+                    </div>
+                `;
+            });
+        } catch (error) {
+            console.error('Error fetching live data:', error);
+        }
+    }
+
+    // Fetch immediately and every 5 seconds
+    fetchLiveData();
+    setInterval(fetchLiveData, 5000);
+});
+</script>
+
+{% endblock %}
